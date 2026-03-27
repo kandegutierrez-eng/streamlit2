@@ -1,0 +1,87 @@
+import streamlit as st
+import pandas as pd
+import plotly.express as px
+
+# 1. Configuración de la página
+st.set_page_config(page_title="Dashboard Taller Demográfico", layout="wide")
+st.title("📊 Taller Demográfico - USA 2014")
+
+# 2. Carga y limpieza de datos
+url = "https://raw.githubusercontent.com/plotly/datasets/master/2014_usa_states.csv"
+df = pd.read_csv(url)
+
+# Aseguramos que las columnas críticas sean numéricas
+df["Population"] = pd.to_numeric(df["Population"], errors='coerce')
+df["Rank"] = pd.to_numeric(df["Rank"], errors='coerce')
+
+# 3. Diseño de la Interfaz (Barra Lateral)
+st.sidebar.header("Panel de Control")
+
+# FILTRO A: Multiselección de Estados
+estados_seleccionados = st.sidebar.multiselect(
+    "Elige uno o varios estados:", 
+    options=df["State"].unique(), 
+    default=df["State"].unique() # Inicia con todos seleccionados
+)
+
+# FILTRO B: Slider de Rango (Esto reemplaza al Selectbox)
+# El value=(1, 50) crea dos puntos de selección para atrapar un rango de estados
+rango_ranking = st.sidebar.slider(
+    "Filtrar por Ranking de población:", 
+    min_value=1, 
+    max_value=50, 
+    value=(1, 50) 
+)
+
+# 4. APLICAR FILTROS (Lógica combinada)
+# Filtramos por los estados en la lista Y que estén dentro del rango del ranking
+df_filtrado = df[
+    (df["State"].isin(estados_seleccionados)) & 
+    (df["Rank"] >= rango_ranking[0]) & 
+    (df["Rank"] <= rango_ranking[1])
+]
+
+# 5. VISUALIZACIÓN DE INDICADORES (KPIs)
+if not df_filtrado.empty:
+    # Cálculos
+    poblacion_total = df_filtrado["Population"].sum()
+    
+    # Buscamos el estado con mayor población real
+    indice_max = df_filtrado["Population"].idxmax()
+    estado_lider = df_filtrado.loc[indice_max, "State"]
+    
+    ranking_promedio = df_filtrado["Rank"].mean()
+
+    # Mostrar en 3 columnas
+    kpi1, kpi2, kpi3 = st.columns(3)
+    
+    kpi1.metric(label="👥 Población Total", value=f"{poblacion_total:,}")
+    kpi2.metric(label="🏆 Estado Líder", value=estado_lider)
+    kpi3.metric(label="📉 Ranking Promedio", value=f"{ranking_promedio:.1f}")
+
+    st.divider()
+
+    # 6. Gráfico de Barras para visualizar la comparación
+    st.subheader("Comparativa de Población por Estado")
+    fig = px.bar(
+        df_filtrado.sort_values("Population", ascending=False), 
+        x="State", 
+        y="Population", 
+        color="Population",
+        color_continuous_scale="Viridis"
+    )
+    st.plotly_chart(fig, use_container_width=True)
+
+else:
+    st.warning("⚠️ No hay datos para los filtros seleccionados. Ajusta el rango o elige más estados.")
+
+
+# ... (Después de tu código de los KPIs y el gráfico)
+
+st.subheader("📋 Detalle de Datos Filtrados")
+
+# Ordenamos el dataframe de mayor a menor población antes de mostrarlo
+df_ordenado = df_filtrado.sort_values(by="Population", ascending=False)
+
+# Ahora mostramos la versión ordenada
+st.dataframe(df_ordenado, use_container_width=True, hide_index=True)
